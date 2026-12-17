@@ -375,8 +375,9 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
                 auto bs_view = bending_stiffnesses->view();
                 auto ys_view = yield_stresses->view();
                 auto hm_view = hardening_moduli->view();
-                UIPC_ASSERT(!differentiable
-                                || std::ranges::none_of(hm_view, [](Float H) { return H < 0.0; }),
+                bool softening = std::ranges::any_of(hm_view,
+                                                     [](Float H) { return H < 0.0; });
+                UIPC_ASSERT(!(differentiable && softening),
                             "StressPlasticDiscreteShellBending: a negative hardening modulus is not supported by the differentiable simulation.");
 
                 for(auto&& [E, stencil_info] : stencil_map)
