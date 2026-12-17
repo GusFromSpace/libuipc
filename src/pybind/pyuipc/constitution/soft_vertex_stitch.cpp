@@ -1,6 +1,7 @@
 #include <pyuipc/constitution/soft_vertex_stitch.h>
 #include <uipc/constitution/soft_vertex_stitch.h>
 #include <uipc/constitution/constitution.h>
+#include <limits>
 namespace pyuipc::constitution
 {
 using namespace uipc::constitution;
@@ -10,6 +11,10 @@ PySoftVertexStitch::PySoftVertexStitch(py::module& m)
     // Convert dtype/layout at the binding boundary so the array owner outlives
     // the borrowed span returned by as_span_of.
     using IndexArray = py::array_t<IndexT, py::array::c_style | py::array::forcecast>;
+
+    // Spell the default as a Python expression, `inf` alone is not one.
+    const auto breaking_force_arg =
+        py::arg_v("breaking_force", std::numeric_limits<Float>::infinity(), "float('inf')");
 
     auto class_SoftVertexStitch = py::class_<SoftVertexStitch, InterPrimitiveConstitution>(
         m, "SoftVertexStitch", R"(SoftVertexStitch constitution for stitching vertices between geometries with soft constraints.)");
@@ -32,15 +37,20 @@ Returns:
            const SoftVertexStitch::SlotTuple& aim_geo_slots,
            const IndexArray&                  stitched_vert_ids,
            Float                              kappa,
-           Float                              rest_length)
+           Float                              rest_length,
+           Float                              breaking_force)
         {
-            return self.create_geometry(
-                aim_geo_slots, as_span_of<const Vector2i>(stitched_vert_ids), kappa, rest_length);
+            return self.create_geometry(aim_geo_slots,
+                                        as_span_of<const Vector2i>(stitched_vert_ids),
+                                        kappa,
+                                        rest_length,
+                                        breaking_force);
         },
         py::arg("aim_geo_slots"),
         py::arg("stitched_vert_ids"),
         py::arg("kappa")       = Float{1e6},
         py::arg("rest_length") = Float{0.0},
+        breaking_force_arg,
         R"(Create geometry for vertex stitching.
 Args:
     aim_geo_slots: Tuple of geometry slots to stitch.
@@ -49,6 +59,9 @@ Args:
     kappa: Stitching stiffness (default: 1e6).
     rest_length: Rest length of the spring (default: 0.0). When 0, the singularity-free
         harmonic energy E=0.5*k*||x-y||^2 is used.
+    breaking_force: Tension in newtons above which a stitch breaks for good (default:
+        infinity, never breaks). When finite, the geometry gets the instance attributes
+        `breaking_force` and `is_broken`.
 Returns:
     Geometry: Created stitching geometry.)");
 
@@ -59,19 +72,22 @@ Returns:
            const IndexArray&                            stitched_vert_ids,
            const SoftVertexStitch::ContactElementTuple& contact_elements,
            Float                                        kappa,
-           Float                                        rest_length)
+           Float                                        rest_length,
+           Float                                        breaking_force)
         {
             return self.create_geometry(aim_geo_slots,
                                         as_span_of<const Vector2i>(stitched_vert_ids),
                                         contact_elements,
                                         kappa,
-                                        rest_length);
+                                        rest_length,
+                                        breaking_force);
         },
         py::arg("aim_geo_slots"),
         py::arg("stitched_vert_ids"),
         py::arg("contact_elements"),
         py::arg("kappa")       = Float{1e6},
         py::arg("rest_length") = Float{0.0},
+        breaking_force_arg,
         R"(Create geometry for vertex stitching with contact elements.
 Args:
     aim_geo_slots: Tuple of geometry slots to stitch.
@@ -81,6 +97,9 @@ Args:
     kappa: Stitching stiffness (default: 1e6).
     rest_length: Rest length of the spring (default: 0.0). When 0, the singularity-free
         harmonic energy E=0.5*k*||x-y||^2 is used.
+    breaking_force: Tension in newtons above which a stitch breaks for good (default:
+        infinity, never breaks). When finite, the geometry gets the instance attributes
+        `breaking_force` and `is_broken`.
 Returns:
     Created stitching geometry.)");
 };

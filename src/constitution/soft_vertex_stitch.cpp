@@ -2,6 +2,7 @@
 #include <uipc/builtin/constitution_uid_auto_register.h>
 #include <uipc/builtin/constitution_type.h>
 #include <uipc/builtin/attribute_name.h>
+#include <cmath>
 
 
 namespace uipc::constitution
@@ -27,8 +28,13 @@ SoftVertexStitch::SoftVertexStitch(const Json& config)
 geometry::Geometry SoftVertexStitch::create_geometry(const SlotTuple& aim_geo_slots,
                                                      span<const Vector2i> stitched_vert_ids,
                                                      Float kappa_v,
-                                                     Float rest_length_v) const
+                                                     Float rest_length_v,
+                                                     Float breaking_force_v) const
 {
+    UIPC_ASSERT_THROW(breaking_force_v > 0.0,
+                "breaking_force must be positive, found {}",
+                breaking_force_v);
+
     geometry::Geometry geo;
 
     auto uids      = geo.meta().create<U64>(builtin::constitution_uid);
@@ -59,6 +65,13 @@ geometry::Geometry SoftVertexStitch::create_geometry(const SlotTuple& aim_geo_sl
     auto rest_length      = geo.instances().create<Float>("rest_length");
     auto rest_length_view = view(*rest_length);
     std::ranges::fill(rest_length_view, rest_length_v);
+
+    // without these attributes the stitches never break
+    if(std::isfinite(breaking_force_v))
+    {
+        geo.instances().create<Float>("breaking_force", breaking_force_v);
+        geo.instances().create<IndexT>("is_broken", 0);
+    }
 
     return geo;
 }
@@ -100,9 +113,11 @@ geometry::Geometry SoftVertexStitch::create_geometry(const SlotTuple& aim_geo_sl
                                                      span<const Vector2i> stitched_vert_ids,
                                                      const ContactElementTuple& contact_elements,
                                                      Float kappa,
-                                                     Float rest_length) const
+                                                     Float rest_length,
+                                                     Float breaking_force) const
 {
-    auto geo = create_geometry(aim_geo_slots, stitched_vert_ids, kappa, rest_length);
+    auto geo = create_geometry(
+        aim_geo_slots, stitched_vert_ids, kappa, rest_length, breaking_force);
 
     auto slots = tuple2array(aim_geo_slots);
     auto ces   = tuple2array(contact_elements);

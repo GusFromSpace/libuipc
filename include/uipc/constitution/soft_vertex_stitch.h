@@ -3,6 +3,7 @@
 #include <uipc/geometry/geometry.h>
 #include <uipc/geometry/simplicial_complex_slot.h>
 #include <uipc/core/contact_element.h>
+#include <limits>
 namespace uipc::constitution
 {
 class UIPC_CONSTITUTION_API SoftVertexStitch final : public InterPrimitiveConstitution
@@ -25,18 +26,23 @@ class UIPC_CONSTITUTION_API SoftVertexStitch final : public InterPrimitiveConsti
      * @param kappa The stiffness of the stitch constraint
      * @param rest_length The rest length of the spring. When 0 (default), the harmonic
      *        energy E=0.5*k*||x-y||^2 is used, which has no singularity at zero distance.
+     * @param breaking_force The tension (N) above which a stitch breaks for good. The
+     *        default is infinity: no breaking attribute is created and the stitches
+     *        never break.
      */
     geometry::Geometry create_geometry(const SlotTuple&     aim_geo_slots,
                                        span<const Vector2i> stitched_vert_ids,
                                        Float                kappa = 1e6,
-                                       Float rest_length          = 0.0) const;
+                                       Float rest_length          = 0.0,
+                                       Float breaking_force = std::numeric_limits<Float>::infinity()) const;
 
 
     geometry::Geometry create_geometry(const SlotTuple&     aim_geo_slots,
                                        span<const Vector2i> stitched_vert_ids,
                                        const ContactElementTuple& contact_elements,
-                                       Float kappa       = 1e6,
-                                       Float rest_length = 0.0) const;
+                                       Float kappa          = 1e6,
+                                       Float rest_length    = 0.0,
+                                       Float breaking_force = std::numeric_limits<Float>::infinity()) const;
     static Json        default_config();
 
   private:
