@@ -211,3 +211,29 @@ def test_external_articulation_constraint_rejected_under_diff_sim(tmp_path):
     world.init(scene)
     assert not world.is_valid()
     assert "ExternalArticulationConstraint" in str(engine.status().to_json())
+
+
+@pytest.mark.parametrize("breakable", [False, True])
+def test_breakable_stitch_rejected_under_diff_sim(tmp_path, breakable):
+    from uipc.constitution import SoftVertexStitch
+
+    scene = make_scene(enable=True)
+    slots = []
+    for x in (0., 1.):
+        point = pointcloud(np.array([[x, 0., 0.]]))
+        Particle().apply_to(point, 1000., .01)
+        slot, _ = scene.objects().create(f"point-{x}").geometries().create(point)
+        slots.append(slot)
+
+    limit = {"breaking_force": 10.} if breakable else {}
+    stitch = SoftVertexStitch().create_geometry(
+        tuple(slots), np.array([[0, 0]], dtype=np.int32), kappa=100., rest_length=1., **limit
+    )
+    scene.objects().create("stitch").geometries().create(stitch)
+
+    engine = Engine("cuda", str(tmp_path))
+    world = World(engine)
+    world.init(scene)
+    assert world.is_valid() == (not breakable)
+    if breakable:
+        assert "breakable SoftVertexStitch" in str(engine.status().to_json())

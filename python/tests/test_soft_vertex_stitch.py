@@ -119,3 +119,33 @@ def test_stitch_array_layout(stitch_scene, with_contacts, dtype, layout):
 def test_stitch_rejects_invalid_shape(stitch_scene, with_contacts, shape):
     with pytest.raises(UIPCException, match="Shape mismatch|array must be"):
         create_stitch(stitch_scene, np.zeros(shape, dtype=np.int32), with_contacts)
+
+
+@pytest.mark.parametrize("with_contacts", [False, True], ids=["plain", "contacts"])
+def test_breaking_force_is_optional(stitch_scene, with_contacts):
+    pairs = make_pairs(16, np.int32)
+    unbreakable = create_stitch(stitch_scene, pairs, with_contacts)
+    assert unbreakable.instances().find("breaking_force") is None
+    assert unbreakable.instances().find("is_broken") is None
+
+    slots, elements = stitch_scene
+    kwargs = dict(kappa=1e4, rest_length=0.25, breaking_force=3.0)
+    if with_contacts:
+        kwargs["contact_elements"] = elements
+    geo = SoftVertexStitch().create_geometry(slots, pairs, **kwargs)
+    assert_stitch(stitch_scene, geo, pairs, with_contacts)
+    np.testing.assert_array_equal(
+        geo.instances().find("breaking_force").view().reshape(-1), np.full(16, 3.0)
+    )
+    np.testing.assert_array_equal(
+        geo.instances().find("is_broken").view().reshape(-1), np.zeros(16)
+    )
+
+
+@pytest.mark.parametrize("breaking_force", [0.0, -1.0, float("nan")])
+def test_breaking_force_must_be_positive(stitch_scene, breaking_force):
+    slots, _ = stitch_scene
+    with pytest.raises(UIPCException, match="breaking_force must be positive"):
+        SoftVertexStitch().create_geometry(
+            slots, make_pairs(4, np.int32), breaking_force=breaking_force
+        )
