@@ -15,7 +15,8 @@ class UIPC_CONSTITUTION_API StressPlasticDiscreteShellBending
     void apply_to(geometry::SimplicialComplex& sc,
                   Float                        bending_stiffness,
                   Float                        yield_stress,
-                  Float                        hardening_modulus = 0.0);
+                  Float                        hardening_modulus     = 0.0,
+                  Float                        residual_yield_stress = 0.0);
 
     static Json default_config();
 

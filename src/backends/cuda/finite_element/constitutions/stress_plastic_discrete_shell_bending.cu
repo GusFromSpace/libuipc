@@ -58,6 +58,7 @@ namespace
         Float    bending_stiffness = 0.0;
         Float    yield_stress      = 0.0;
         Float    hardening_modulus = 0.0;
+        Float    residual_yield_stress = 0.0;
         Vector3i diff_parameters   = -Vector3i::Ones();
     };
 
@@ -184,6 +185,7 @@ namespace
         cuda_tool::BufferView<Float>     theta_bars,
         cuda_tool::BufferView<Float>     yield_stresses,
         cuda_tool::CBufferView<Float>    hardening_moduli,
+        cuda_tool::CBufferView<Float>    residual_yield_stresses,
         cuda_tool::CBufferView<Float>    bending_stiffnesses,
         cuda_tool::CBufferView<Float>    rest_lengths,
         cuda_tool::CBufferView<Float>    h_bars,
@@ -207,12 +209,13 @@ namespace
         Float theta_bar         = theta_bars(I);
         Float yield_stress      = yield_stresses(I);
         Float hardening         = hardening_moduli(I);
+        Float residual_yield    = residual_yield_stresses(I);
         Float bending_stiffness = bending_stiffnesses(I);
         Float L0                = rest_lengths(I);
         Float h_bar             = h_bars(I);
 
         if(SPDSB::update_plastic_state<Float>(
-               theta, theta_bar, yield_stress, hardening, bending_stiffness, L0, h_bar))
+               theta, theta_bar, yield_stress, hardening, bending_stiffness, L0, h_bar, residual_yield))
         {
             theta_bars(I)     = theta_bar;
             yield_stresses(I) = yield_stress;
@@ -297,6 +300,7 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
     vector<Float>    h_theta_bars;
     vector<Float>    h_yield_stresses;
     vector<Float>    h_hardening_moduli;
+    vector<Float>    h_residual_yield_stresses;
     vector<Float>    h_V_bars;
     vector<Vector3i> h_diff_parameters;
 
@@ -307,6 +311,7 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
     cuda_tool::DeviceBuffer<Float>    theta_bars;
     cuda_tool::DeviceBuffer<Float>    yield_stresses;
     cuda_tool::DeviceBuffer<Float>    hardening_moduli;
+    cuda_tool::DeviceBuffer<Float>    residual_yield_stresses;
     cuda_tool::DeviceBuffer<Float>    V_bars;
 
     auto& yield_values() noexcept { return yield_stresses; }
@@ -363,10 +368,16 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
                 UIPC_ASSERT(bending_stiffnesses, "Bending stiffness not found, why?");
                 UIPC_ASSERT(yield_stresses, "Yield stress not found, why?");
                 UIPC_ASSERT(hardening_moduli, "Hardening modulus not found, why?");
+                // Optional: meshes written before this attribute existed have no floor.
+                auto residual_yield_stresses =
+                    sc.edges().find<Float>("bending_residual_yield_stress");
 
                 auto bs_view = bending_stiffnesses->view();
                 auto ys_view = yield_stresses->view();
                 auto hm_view = hardening_moduli->view();
+                UIPC_ASSERT(!differentiable
+                                || std::ranges::none_of(hm_view, [](Float H) { return H < 0.0; }),
+                            "StressPlasticDiscreteShellBending: a negative hardening modulus is not supported by the differentiable simulation.");
 
                 for(auto&& [E, stencil_info] : stencil_map)
                 {
@@ -393,6 +404,10 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
                         .bending_stiffness = bs_view[stencil_info.edge_index],
                         .yield_stress      = ys_view[stencil_info.edge_index],
                         .hardening_modulus = hm_view[stencil_info.edge_index],
+                        .residual_yield_stress =
+                            residual_yield_stresses ?
+                                residual_yield_stresses->view()[stencil_info.edge_index] :
+                                0.0,
                         .diff_parameters   = diff_parameters,
                     });
                 }
@@ -406,6 +421,7 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
         h_bending_stiffness.resize(stencil_records.size());
         h_yield_stresses.resize(stencil_records.size());
         h_hardening_moduli.resize(stencil_records.size());
+        h_residual_yield_stresses.resize(stencil_records.size());
         if(differentiable)
             h_diff_parameters.resize(stencil_records.size());
         for(auto&& [i, record] : enumerate(stencil_records))
@@ -414,6 +430,7 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
             h_bending_stiffness[i] = record.bending_stiffness;
             h_yield_stresses[i]    = record.yield_stress;
             h_hardening_moduli[i]  = record.hardening_modulus;
+            h_residual_yield_stresses[i] = record.residual_yield_stress;
             if(differentiable)
                 h_diff_parameters[i] = record.diff_parameters;
         }
@@ -466,6 +483,9 @@ class StressPlasticDiscreteShellBending final : public FiniteElementExtraConstit
 
         hardening_moduli.resize(h_hardening_moduli.size());
         hardening_moduli.view().copy_from(h_hardening_moduli.data());
+
+        residual_yield_stresses.resize(h_residual_yield_stresses.size());
+        residual_yield_stresses.view().copy_from(h_residual_yield_stresses.data());
 
         V_bars.resize(h_V_bars.size());
         V_bars.view().copy_from(h_V_bars.data());
@@ -564,6 +584,7 @@ class StressPlasticDiscreteShellBendingTimeIntegrator final : public TimeIntegra
                 spdsb->theta_bars.view(),
                 spdsb->yield_stresses.view(),
                 spdsb->hardening_moduli.cview(),
+                spdsb->residual_yield_stresses.cview(),
                 spdsb->bending_stiffnesses.cview(),
                 spdsb->rest_lengths.cview(),
                 spdsb->h_bars.cview(),

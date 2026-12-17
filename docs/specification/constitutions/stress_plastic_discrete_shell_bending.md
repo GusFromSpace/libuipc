@@ -92,6 +92,16 @@ $$
 \tau_Y \leftarrow \tau_Y + H \delta \gamma
 $$
 
+A negative $H$ softens the hinge as it yields, so that folding localizes into
+the hinge that yielded first. Softening stops at the residual yield stress
+$\tau_R \in [0, \tau_Y^0]$:
+$$
+\tau_Y \leftarrow \max(\tau_Y + H \delta \gamma,\; \tau_R), \quad H < 0
+$$
+
+$\delta\gamma$ is a fold angle, so $H$ is defined per hinge and not per unit
+curvature. The differentiable simulation does not support $H < 0$.
+
 For an isolated hinge with zero hardening, a monotone fold from flat to a
 positive peak angle followed by quasistatic unloading leaves the rest angle
 $\max(\theta_{\rm peak}-\theta_Y,0)$. The zero-moment equilibrium directly
@@ -105,4 +115,5 @@ On `edges`:
 
 - `bending_stiffness`: $\kappa$ in the energy formulation
 - `bending_yield_stress`: $\tau_Y$ in the stress-based yielding condition
-- `bending_hardening_modulus`: $H$ in the hardening rule
+- `bending_hardening_modulus`: $H$ in the hardening rule, negative for softening
+- `bending_residual_yield_stress`: $\tau_R$, the yield stress at which softening stops (optional, 0 if absent)

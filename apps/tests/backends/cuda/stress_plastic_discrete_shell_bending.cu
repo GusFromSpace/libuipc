@@ -108,6 +108,37 @@ TEST_CASE("stress_plastic_discrete_shell_bending_helpers", "[cuda][stress_plasti
         CHECK(yield_stress == Catch::Approx(1.2).margin(1e-12));
     }
 
+    SECTION("softening_lowers_yield_stress")
+    {
+        Float theta_bar    = 0.0;
+        Float yield_stress = 1.2;
+
+        REQUIRE(SPDSB::update_plastic_state<Float>(
+            0.6, theta_bar, yield_stress, -2.0, 2.0, 3.0, 4.0, 0.5));
+        CHECK(theta_bar == Catch::Approx(0.2).margin(1e-12));
+        CHECK(yield_stress == Catch::Approx(0.8).margin(1e-12));
+    }
+
+    SECTION("softening_stops_at_residual_yield_stress")
+    {
+        Float theta_bar    = 0.0;
+        Float yield_stress = 1.2;
+
+        REQUIRE(SPDSB::update_plastic_state<Float>(
+            0.6, theta_bar, yield_stress, -100.0, 2.0, 3.0, 4.0, 0.5));
+        CHECK(yield_stress == Catch::Approx(0.5).margin(1e-12));
+    }
+
+    SECTION("softening_never_raises_yield_stress")
+    {
+        Float theta_bar    = 0.0;
+        Float yield_stress = 1.2;
+
+        REQUIRE(SPDSB::update_plastic_state<Float>(
+            0.6, theta_bar, yield_stress, -2.0, 2.0, 3.0, 4.0, 5.0));
+        CHECK(yield_stress == Catch::Approx(1.2).margin(1e-12));
+    }
+
     SECTION("non_finite_inputs_are_rejected")
     {
         Float       theta_bar    = 0.0;

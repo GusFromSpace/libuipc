@@ -27,7 +27,8 @@ StressPlasticDiscreteShellBending::StressPlasticDiscreteShellBending(const Json&
 void StressPlasticDiscreteShellBending::apply_to(geometry::SimplicialComplex& sc,
                                                  Float                        bending_stiffness_v,
                                                  Float                        yield_stress_v,
-                                                 Float hardening_modulus_v)
+                                                 Float hardening_modulus_v,
+                                                 Float residual_yield_stress_v)
 {
     UIPC_ASSERT_THROW(std::isfinite(bending_stiffness_v),
                 "StressPlasticDiscreteShellBending requires a finite bending_stiffness, got {}",
@@ -35,9 +36,13 @@ void StressPlasticDiscreteShellBending::apply_to(geometry::SimplicialComplex& sc
     UIPC_ASSERT_THROW(std::isfinite(yield_stress_v) && yield_stress_v >= 0.0,
                 "StressPlasticDiscreteShellBending requires a finite yield_stress >= 0, got {}",
                 yield_stress_v);
-    UIPC_ASSERT_THROW(std::isfinite(hardening_modulus_v) && hardening_modulus_v >= 0.0,
-                "StressPlasticDiscreteShellBending requires hardening_modulus to be finite and >= 0, got {}",
+    UIPC_ASSERT_THROW(std::isfinite(hardening_modulus_v),
+                "StressPlasticDiscreteShellBending requires a finite hardening_modulus, got {}",
                 hardening_modulus_v);
+    UIPC_ASSERT_THROW(std::isfinite(residual_yield_stress_v) && residual_yield_stress_v >= 0.0
+                          && residual_yield_stress_v <= yield_stress_v,
+                "StressPlasticDiscreteShellBending requires a finite residual_yield_stress in [0, yield_stress], got {}",
+                residual_yield_stress_v);
 
     Base::apply_to(sc);
 
@@ -55,6 +60,11 @@ void StressPlasticDiscreteShellBending::apply_to(geometry::SimplicialComplex& sc
     if(!hardening_modulus)
         hardening_modulus = sc.edges().create<Float>("bending_hardening_modulus");
     std::ranges::fill(geometry::view(*hardening_modulus), hardening_modulus_v);
+
+    auto residual_yield_stress = sc.edges().find<Float>("bending_residual_yield_stress");
+    if(!residual_yield_stress)
+        residual_yield_stress = sc.edges().create<Float>("bending_residual_yield_stress");
+    std::ranges::fill(geometry::view(*residual_yield_stress), residual_yield_stress_v);
 }
 
 U64 StressPlasticDiscreteShellBending::get_uid() const noexcept

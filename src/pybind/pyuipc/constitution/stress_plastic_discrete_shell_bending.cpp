@@ -34,12 +34,14 @@ Returns:
         py::arg("sc"),
         py::arg("bending_stiffness"),
         py::arg("yield_stress"),
-        py::arg("hardening_modulus") = 0.0,
+        py::arg("hardening_modulus")     = 0.0,
+        py::arg("residual_yield_stress") = 0.0,
         R"(Apply StressPlasticDiscreteShellBending constitution to a simplicial complex.
 Args:
     sc: SimplicialComplex to apply to.
     bending_stiffness: Bending stiffness in kPa.
     yield_stress: Yield stress on the generalized bending moment.
-    hardening_modulus: Isotropic hardening modulus in stress space. Use 0.0 for perfect plasticity.)");
+    hardening_modulus: Isotropic hardening modulus in stress space. Use 0.0 for perfect plasticity; a negative value softens the hinge as it yields.
+    residual_yield_stress: Yield stress at which softening stops, in [0, yield_stress]. Only used when hardening_modulus is negative.)");
 }
 }  // namespace pyuipc::constitution

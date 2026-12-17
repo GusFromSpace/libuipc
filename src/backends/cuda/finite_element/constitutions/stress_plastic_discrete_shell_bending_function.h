@@ -220,11 +220,12 @@ namespace sym::stress_plastic_discrete_shell_bending
 
     template <typename T>
     inline UIPC_GENERIC bool update_plastic_state(
-        T theta, T& theta_bar, T& yield_stress, T hardening_modulus, T kappa, T L0, T h_bar)
+        T theta, T& theta_bar, T& yield_stress, T hardening_modulus, T kappa, T L0, T h_bar, T residual_yield_stress = T(0))
     {
         if(!is_finite_scalar(theta) || !is_finite_scalar(theta_bar)
            || !is_finite_scalar(yield_stress)
-           || !is_finite_scalar(hardening_modulus) || hardening_modulus < T(0))
+           || !is_finite_scalar(hardening_modulus)
+           || !is_finite_scalar(residual_yield_stress) || residual_yield_stress < T(0))
             return false;
 
         T delta       = T(0);
@@ -238,7 +239,18 @@ namespace sym::stress_plastic_discrete_shell_bending
             return false;
 
         theta_bar    = wrap_angle(theta_bar + sign_value(delta) * delta_gamma);
-        yield_stress = yield_stress + hardening_modulus * delta_gamma;
+        // A negative modulus softens the hinge. Softening stops at the residual
+        // yield stress and never raises a yield stress that is already below it.
+        const T evolved = yield_stress + hardening_modulus * delta_gamma;
+        if(hardening_modulus < T(0))
+        {
+            const T floor = yield_stress < residual_yield_stress ? yield_stress : residual_yield_stress;
+            yield_stress  = max_value(evolved, floor);
+        }
+        else
+        {
+            yield_stress = evolved;
+        }
 
         return is_finite_scalar(theta_bar) && is_finite_scalar(yield_stress)
                && yield_stress >= T(0);
